@@ -1,0 +1,4 @@
+packages:
+  - "packages/*"
+  - "packages/@stellargenesis/*"
+  - "!packages/docs" # standalone docs sub-app: own lockfile, build, deploy
