@@ -28,10 +28,24 @@ export function saveReadingShelf(items: ReadingRecommendation[]) {
   localStorage.setItem(READING_SHELF_KEY, JSON.stringify(items.slice(0, 60)));
 }
 
+/**
+ * Shelf identity is the normalized title: the model lists the same book's
+ * authors differently between calls ("阿斯顿·张、李沐等" vs the full list), so
+ * keying on title+author let the same book appear twice.
+ */
+function shelfKey(item: Pick<ReadingRecommendation, 'title'>) {
+  return item.title.toLowerCase().replace(/[\s:：·・.,，、()（）《》〈〉「」"'“”‘’-]/g, '');
+}
+
 export function mergeReadingShelf(items: ReadingRecommendation[]) {
   const current = readReadingShelf();
-  const seen = new Set(current.map((item) => `${item.title}|${item.author}`.toLowerCase()));
-  const additions = items.filter((item) => !seen.has(`${item.title}|${item.author}`.toLowerCase()));
+  const seen = new Set(current.map(shelfKey));
+  const additions = items.filter((item) => {
+    const key = shelfKey(item);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   saveReadingShelf([...additions, ...current]);
   return additions;
 }

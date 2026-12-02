@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
     const result = await callLLM(
       {
         model: resolved.model,
-        system: `你是一名严谨的学习分析专家。只能依据输入的历史行为与课程记录生成学习者画像，不得把缺失数据编造成事实。输出必须是合法 JSON，不要 Markdown。能力分数为 0-100；证据不足时使用低置信度与保守分数，并明确说明。`,
+        system: `你是一名严谨的学习分析专家。只能依据输入的历史行为与课程记录生成学习者画像，不得把缺失数据编造成事实。输出必须是合法 JSON，不要 Markdown。能力分数为 0-100；证据不足时使用低置信度与保守分数，并明确说明。所有面向学习者展示的文字（含 evidence、evidenceSummary）都要用自然中文表述，不要出现 topicHits、resourceHits、modeHits、latestSignals 等输入字段名或英文键名。`,
         prompt: `请根据以下学习证据生成中文学习者画像：\n${evidence}\n\n输出结构必须严格为：\n{
   "title": "画像标题",
   "summary": "2-3句总体结论",

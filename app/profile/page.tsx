@@ -32,6 +32,7 @@ import {
   type CachedLearnerProfile,
 } from '@/lib/profile/learner-profile-cache';
 import { readAssessmentHistory } from '@/lib/assessment/types';
+import { readSubmittedState } from '@/lib/quiz/persistence';
 
 type ProfileTab = 'abilities' | 'path' | 'mastery';
 type PageState = 'loading-data' | 'generating' | 'ready' | 'empty' | 'error';
@@ -41,6 +42,9 @@ function getEvidenceKey(input: LearnerProfileGenerationInput) {
     learner: input.learner,
     generations: input.behavior.totalGenerations,
     updated: input.behavior.lastUpdatedAt,
+    // Signals include quiz/assessment outcomes, so new results mark the cached
+    // profile as stale.
+    signals: input.behavior.latestSignals,
     courses: input.courses.map((course) => [course.name, course.updatedAt, course.sceneCount]),
   });
 }
@@ -73,11 +77,31 @@ export default function LearnerProfilePage() {
         (report) =>
           `检验“${report.paperTitle}”得分 ${report.score}；薄弱点：${report.weakPoints.join('、') || '暂无'}；知识点掌握：${report.mastery.map((item) => `${item.knowledgePoint}${item.score}%`).join('、')}`,
       );
+      // In-class quiz results (stored per quiz scene in localStorage) are the
+      // most direct mastery evidence; without them the profile claimed "no
+      // quiz results" even after the learner finished a classroom quiz.
+      const classroomQuizSignals = stages.slice(0, 20).flatMap((stage, index) =>
+        (details[index]?.scenes ?? [])
+          .filter((scene) => scene.type === 'quiz')
+          .flatMap((scene) => {
+            const submitted = readSubmittedState(scene.id);
+            if (submitted?.kind !== 'reviewing') return [];
+            const total = submitted.results.length;
+            const correct = submitted.results.filter((r) => r.status === 'correct').length;
+            return [
+              `随堂测验《${stage.name}》「${scene.title}」：答对 ${correct}/${total}（正确率 ${Math.round((correct / Math.max(1, total)) * 100)}%）`,
+            ];
+          }),
+      );
       const nextInput: LearnerProfileGenerationInput = {
         learner: { nickname: user.nickname || undefined, bio: user.bio || undefined },
         behavior: {
           ...behavior,
-          latestSignals: [...assessmentSignals, ...behavior.latestSignals].slice(0, 20),
+          latestSignals: [
+            ...classroomQuizSignals,
+            ...assessmentSignals,
+            ...behavior.latestSignals,
+          ].slice(0, 20),
           lastUpdatedAt: assessmentHistory[0]?.completedAt || behavior.lastUpdatedAt,
         },
         courses: stages.slice(0, 20).map((stage, index) => ({

@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowUp,
   BrainCircuit,
+  Loader2,
   Copy,
   Database,
   ListChecks,
@@ -212,6 +213,9 @@ function HomePage() {
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const [error, setError] = useState<string | null>(null);
+  // True between the generate click and navigation: blocks double submits and
+  // gives immediate feedback on slow devices / networks.
+  const [launching, setLaunching] = useState(false);
   const [classrooms, setClassrooms] = useState<StageListItem[]>([]);
   const [thumbnails, setThumbnails] = useState<Record<string, Slide>>({});
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -313,12 +317,14 @@ function HomePage() {
     // (requires a usable provider), and under the #580 invariant a usable
     // provider always has a concrete model. State A (no usable provider)
     // surfaces through the toolbar's single Configure-Provider affordance.
+    if (launching) return;
     if (!form.requirement.trim()) {
       setError(t('upload.requirementRequired'));
       return;
     }
 
     setError(null);
+    setLaunching(true);
 
     try {
       const userProfile = useUserProfileStore.getState();
@@ -379,36 +385,43 @@ function HomePage() {
         currentStep: 'generating' as const,
       };
       sessionStorage.setItem('generationSession', JSON.stringify(sessionState));
-      try {
-        const config = getCurrentModelConfig();
-        const recommendationResponse = await fetch('/api/generate/reading-recommendations', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-model': config.modelString,
-            'x-api-key': config.apiKey,
-            'x-base-url': config.baseUrl,
-            'x-provider-type': config.providerType || '',
-          },
-          body: JSON.stringify({
-            topic: form.requirement,
-            learnerProfile: requirements.learnerProfile,
-            thinkingConfig: config.thinkingConfig,
-          }),
-        });
-        const recommendationResult = (await recommendationResponse.json()) as {
-          success: boolean;
-          recommendations?: ReadingRecommendation[];
-        };
-        if (
-          recommendationResponse.ok &&
-          recommendationResult.success &&
-          recommendationResult.recommendations
-        )
-          mergeReadingShelf(recommendationResult.recommendations);
-      } catch (recommendationError) {
-        log.warn('Automatic reading recommendation skipped:', recommendationError);
-      }
+      // Reading recommendations are a side feature: fetch them in the background
+      // instead of blocking navigation on a full LLM round-trip (that used to
+      // leave the button unresponsive for ~20-30s). Client-side navigation keeps
+      // this request alive, and the shelf is merged whenever it lands.
+      const recommendationTopic = form.requirement;
+      void (async () => {
+        try {
+          const config = getCurrentModelConfig();
+          const recommendationResponse = await fetch('/api/generate/reading-recommendations', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-model': config.modelString,
+              'x-api-key': config.apiKey,
+              'x-base-url': config.baseUrl,
+              'x-provider-type': config.providerType || '',
+            },
+            body: JSON.stringify({
+              topic: recommendationTopic,
+              learnerProfile: requirements.learnerProfile,
+              thinkingConfig: config.thinkingConfig,
+            }),
+          });
+          const recommendationResult = (await recommendationResponse.json()) as {
+            success: boolean;
+            recommendations?: ReadingRecommendation[];
+          };
+          if (
+            recommendationResponse.ok &&
+            recommendationResult.success &&
+            recommendationResult.recommendations
+          )
+            mergeReadingShelf(recommendationResult.recommendations);
+        } catch (recommendationError) {
+          log.warn('Automatic reading recommendation skipped:', recommendationError);
+        }
+      })();
       behaviorStore.recordGeneration(
         learnerKey,
         createLearnerBehaviorEventFromGeneration({
@@ -424,6 +437,7 @@ function HomePage() {
     } catch (err) {
       log.error('Error preparing generation:', err);
       setError(err instanceof Error ? err.message : t('upload.generateFailed'));
+      setLaunching(false);
     }
   };
 
@@ -645,16 +659,25 @@ function HomePage() {
                 <LearningAssuranceStatus />
                 <button
                   onClick={handleGenerate}
-                  disabled={!canGenerate}
+                  disabled={!canGenerate || launching}
+                  aria-busy={launching}
                   className={cn(
                     'w-full shrink-0 h-11 sm:h-8 sm:w-auto rounded-lg flex items-center justify-center gap-1.5 transition-all px-3',
-                    canGenerate
-                      ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400 shadow-sm cursor-pointer'
-                      : 'bg-muted text-muted-foreground/40 cursor-not-allowed',
+                    launching
+                      ? 'bg-cyan-500/70 text-slate-950 cursor-wait'
+                      : canGenerate
+                        ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400 shadow-sm cursor-pointer'
+                        : 'bg-muted text-muted-foreground/40 cursor-not-allowed',
                   )}
                 >
-                  <span className="text-xs font-medium">启动星匠工坊</span>
-                  <ArrowUp className="size-3.5" />
+                  <span className="text-xs font-medium">
+                    {launching ? '正在启动星匠工坊…' : '启动星匠工坊'}
+                  </span>
+                  {launching ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <ArrowUp className="size-3.5" />
+                  )}
                 </button>
               </div>
             </div>

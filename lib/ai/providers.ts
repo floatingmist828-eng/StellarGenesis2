@@ -638,10 +638,13 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     defaultBaseUrl: 'https://api.deepseek.com/v1',
     requiresApiKey: true,
     icon: '/logos/deepseek.svg',
+    // Flash is listed first so it is the default pick: with thinking on it
+    // generates a slide in ~35s vs ~4-5 min for Pro at the same setting, with
+    // comparable layout quality. Pro stays one tap away in the model picker.
     models: [
       {
-        id: 'deepseek-v4-pro',
-        name: 'DeepSeek V4 Pro',
+        id: 'deepseek-v4-flash',
+        name: 'DeepSeek V4 Flash',
         contextWindow: 1048576,
         outputWindow: 393216,
         capabilities: {
@@ -656,8 +659,8 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
         },
       },
       {
-        id: 'deepseek-v4-flash',
-        name: 'DeepSeek V4 Flash',
+        id: 'deepseek-v4-pro',
+        name: 'DeepSeek V4 Pro',
         contextWindow: 1048576,
         outputWindow: 393216,
         capabilities: {

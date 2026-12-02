@@ -870,7 +870,11 @@ export const useSettingsStore = create<SettingsState>()(
 
       return {
         // Initial state (use migrated data if available)
-        providerId: migratedData?.providerId || 'openai',
+        // Fresh installs land on DeepSeek — the first provider in the settings
+        // list — so the dialog opens on the provider most users configure.
+        // (With 'openai' here, a first-time user pasting a DeepSeek key into
+        // the pre-selected panel would store it under OpenAI.)
+        providerId: migratedData?.providerId || 'deepseek',
         modelId: migratedData?.modelId || '',
         thinkingConfigs: pruneThinkingConfigs(
           migratedData?.thinkingConfigs || {},

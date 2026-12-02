@@ -571,18 +571,19 @@ describe('fetchServerProviders — provider availability sync', () => {
   it('selects the server LLM model when provider fallback replaces the default provider', async () => {
     const store = await getStore();
 
-    expect(store.getState().providerId).toBe('openai');
+    // Fresh installs default to DeepSeek (first provider in the settings list).
+    expect(store.getState().providerId).toBe('deepseek');
     expect(store.getState().modelId).toBe('');
 
     mockServerResponse({
       providers: {
-        deepseek: { models: ['deepseek-chat'] },
+        openai: { models: ['gpt-4o'] },
       },
     });
     await store.getState().fetchServerProviders();
 
-    expect(store.getState().providerId).toBe('deepseek');
-    expect(store.getState().modelId).toBe('deepseek-chat');
+    expect(store.getState().providerId).toBe('openai');
+    expect(store.getState().modelId).toBe('gpt-4o');
   });
 
   // ---- Error handling ----

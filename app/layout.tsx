@@ -28,6 +28,10 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
+  // Matches the app's dark shell so the Android status/navigation bars blend in
+  // (Chrome and Android WebView wrappers such as PakePlus read this).
+  themeColor: '#070a16',
+  colorScheme: 'dark',
 };
 
 export default function RootLayout({
@@ -45,7 +49,13 @@ export default function RootLayout({
           <I18nProvider>
             <ServerProvidersInit />
             <AccessCodeGuard>{children}</AccessCodeGuard>
-            <Toaster position="top-center" />
+            {/* On phones a top-center toast spans the full width and sat on top of
+                the page header (back / settings / export), swallowing taps until
+                it faded. Drop it below the header there. */}
+            <Toaster
+              position="top-center"
+              mobileOffset={{ top: 'calc(env(safe-area-inset-top, 0px) + 84px)' }}
+            />
           </I18nProvider>
         </ThemeProvider>
       </body>

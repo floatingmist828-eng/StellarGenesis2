@@ -77,6 +77,33 @@ export interface ParseResult {
 }
 
 /**
+ * Index of the `]` that closes the top-level array in `buffer` (which starts
+ * at the opening `[`), or -1 while it is still open. Brackets inside JSON
+ * strings are ignored.
+ */
+export function findTopLevelArrayEnd(buffer: string): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < buffer.length; i++) {
+    const ch = buffer[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '[' || ch === '{') depth++;
+    else if (ch === ']' || ch === '}') {
+      depth--;
+      if (depth === 0) return ch === ']' ? i : -1;
+    }
+  }
+  return -1;
+}
+
+/**
  * Emit a single parsed item into the result, returning updated segment indices.
  */
 function emitItem(
@@ -158,9 +185,15 @@ export function parseStructuredChunk(chunk: string, state: ParserState): ParseRe
     state.jsonStarted = true;
   }
 
-  // Step 2: Check if the array is complete (closing `]` found)
-  const trimmed = state.buffer.trimEnd();
-  const isArrayClosed = trimmed.endsWith(']') && trimmed.length > 1;
+  // Step 2: Check if the top-level array is complete. A bare `endsWith(']')`
+  // check misfires whenever a chunk boundary lands on a NESTED array's `]`
+  // (wb_draw_table `data:[[...]]`, line points, chart series …): the parser
+  // then marked the response done and silently dropped every later item —
+  // typically the teacher's speech — leaving drawing-only replies.
+  const arrayEnd = findTopLevelArrayEnd(state.buffer);
+  const isArrayClosed = arrayEnd > 0;
+  // Drop anything after the closing bracket (e.g. a trailing ``` fence).
+  if (isArrayClosed) state.buffer = state.buffer.slice(0, arrayEnd + 1);
 
   // Step 3: Try incremental parse — jsonrepair first (fixes unescaped quotes), fallback to partial-json
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- partial-json returns any[]

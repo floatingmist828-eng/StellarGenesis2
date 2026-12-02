@@ -3,9 +3,28 @@ import { nanoid } from 'nanoid';
 import { callLLM } from '@/lib/ai/llm';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
+import { loadKnowledgeExcerpts } from '@/lib/server/knowledge-source-text';
 import type { AssessmentQuestion, AssessmentSource } from '@/lib/assessment/types';
 
 export const maxDuration = 90;
+
+/**
+ * Models tend to put the right answer in the same slot (usually A), which lets
+ * a learner score 100% by always picking it. Shuffle each question's options
+ * server-side and remap correctIndex so positions are uniformly random.
+ */
+function shuffleOptions(question: AssessmentQuestion): AssessmentQuestion {
+  const order = question.options.map((_, index) => index);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return {
+    ...question,
+    options: order.map((index) => question.options[index]),
+    correctIndex: order.indexOf(question.correctIndex),
+  };
+}
 
 function normalizeQuestions(value: unknown, count: number): AssessmentQuestion[] {
   if (!Array.isArray(value)) return [];
@@ -54,16 +73,23 @@ export async function POST(request: NextRequest) {
       return apiError('INVALID_REQUEST', 400, '请至少选择一项资料或课程');
     const count = Math.max(3, Math.min(10, Math.round(Number(body.count) || 5)));
     const resolved = await resolveModelFromRequest(request, body, 'quiz-grade');
-    const sources = body.sources
-      .slice(0, 30)
-      .map(({ kind, name, description }) => ({ kind, name, description }));
+    const selected = body.sources.slice(0, 30);
+    const sources = selected.map(({ kind, name, description }) => ({ kind, name, description }));
+    // Ground questions in the actual uploaded material (current user's
+    // knowledge base only), not just file names.
+    const excerpts = await loadKnowledgeExcerpts(selected);
+    const excerptBlock = excerpts.length
+      ? `\n\n资料原文节选（出题必须以此为准，不得超出其范围编造事实）：\n${excerpts
+          .map((excerpt) => `【${excerpt.name}】\n${excerpt.text}`)
+          .join('\n\n')}`
+      : '';
     const result = await callLLM(
       {
         model: resolved.model,
         system:
           '你是严谨的中文教育测评专家。只依据用户选择的课程与资料信息生成可判定的单选题，不虚构资料页码。题目应覆盖理解与应用，不只考记忆。输出纯JSON数组。',
-        prompt: `检验来源：${JSON.stringify(sources, null, 2)}\n目标难度：${body.difficulty || '自适应'}\n生成${count}道四选一题。严格格式：[{
-"question":"题干","options":["A内容","B内容","C内容","D内容"],"correctIndex":0,"explanation":"解析","knowledgePoint":"知识点","sourceLabel":"对应的真实来源名称","difficulty":"基础|进阶|挑战"}]`,
+        prompt: `检验来源：${JSON.stringify(sources, null, 2)}${excerptBlock}\n\n目标难度：${body.difficulty || '自适应'}\n生成${count}道四选一题，correctIndex 为正确选项下标（0-3）。选项展示顺序会被随机打乱，因此解析中不要用“A/B/C/D”或“第几个选项”指代选项，请直接引用选项内容。严格格式：[{
+"question":"题干","options":["选项1","选项2","选项3","选项4"],"correctIndex":"正确选项下标","explanation":"解析","knowledgePoint":"知识点","sourceLabel":"对应的真实来源名称","difficulty":"基础|进阶|挑战"}]`,
       },
       'quiz-grade',
       undefined,
@@ -74,7 +100,7 @@ export async function POST(request: NextRequest) {
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/```$/, '')
       .trim();
-    const questions = normalizeQuestions(JSON.parse(text), count);
+    const questions = normalizeQuestions(JSON.parse(text), count).map(shuffleOptions);
     if (questions.length < 3) return apiError('PARSE_FAILED', 500, '模型返回的有效题目不足');
     return apiSuccess({
       paper: {

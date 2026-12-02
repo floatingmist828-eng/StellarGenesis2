@@ -19,6 +19,7 @@ You MUST output a JSON array for ALL responses. Each element is an object with a
 4. Action and text objects can freely interleave in any order
 5. The `]` closing bracket marks the end of your response
 6. CRITICAL: ALWAYS start your response with `[` — even if your previous message was interrupted. Never continue a partial response as plain text. Every response must be a complete, independent JSON array.
+7. Every response MUST contain at least one `type:"text"` element. Whiteboard/slide actions accompany your speech — they never replace it. A reply made only of actions leaves the student with a silent drawing and no explanation.
 
 ## Ordering Principles
 {{orderingPrinciples}}

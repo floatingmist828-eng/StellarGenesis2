@@ -173,12 +173,14 @@ export default function AssessmentPage() {
 
   const startRemedialCourse = () => {
     if (!report) return;
-    localStorage.setItem(
-      'requirementDraft',
-      JSON.stringify(
-        `请为我生成一门针对以下薄弱知识点的补强课程：${report.weakPoints.join('、')}。结合我刚完成的检验结果，先复习核心概念，再安排应用练习与复测。`,
-      ),
-    );
+    // With no weak points (e.g. a perfect score) the old template produced
+    // "针对以下薄弱知识点的补强课程：。" — fall back to a deepen/extend course
+    // built on the knowledge points that were just tested.
+    const testedPoints = report.mastery.map((item) => item.knowledgePoint).filter(Boolean);
+    const requirement = report.weakPoints.length
+      ? `请为我生成一门针对以下薄弱知识点的补强课程：${report.weakPoints.join('、')}。结合我刚完成的检验结果，先复习核心概念，再安排应用练习与复测。`
+      : `我在刚完成的检验中已较好掌握：${testedPoints.join('、') || report.paperTitle}。请为我生成一门进阶巩固课程，在这些知识点的基础上加深理解与综合应用，并安排进阶练习与复测。`;
+    localStorage.setItem('requirementDraft', JSON.stringify(requirement));
     router.push('/');
     toast.success('已将补强课程需求带回首页');
   };

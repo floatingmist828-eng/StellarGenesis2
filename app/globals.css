@@ -23,9 +23,29 @@
     --app-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
 
+  /* App-like touch feel inside phone browsers and Android WebView shells:
+     no grey tap flash, no rubber-band/pull-to-refresh bounce on the page. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+    background-color: #070a16;
+  }
+
   body {
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
       env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+
+  /* Classroom toolbar icons are drawn at 24px; give them a ~44px-tall touch
+     target without changing the visual layout. */
+  [data-touch-toolbar] button {
+    position: relative;
+  }
+
+  [data-touch-toolbar] button::after {
+    content: '';
+    position: absolute;
+    inset: -10px -3px;
   }
 
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
